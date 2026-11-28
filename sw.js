@@ -4,7 +4,7 @@
 //  AD OGNI RILASCIO: cambia VERSION qui sotto E in version.json
 //  E in APP_VERSION dentro index.html (stesso numero nei tre file).
 // ============================================================
-const VERSION = '2.0.0';
+const VERSION = '2.0.1';
 const CACHE_NAME = 'marina-turni-' + VERSION;
 
 // Installazione: prepara la copia offline e si attiva subito

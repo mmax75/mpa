@@ -109,6 +109,10 @@ svg{flex-shrink:0}
 .k-perm{background:var(--perm-bg);color:var(--perm-fg)} .k-sick{background:var(--sick-bg);color:var(--sick-fg)}
 .k-none{background:var(--none-bg);color:var(--none-fg)}
 .edited{box-shadow:0 0 0 2px var(--amber)}
+.cell.pend{outline:2px dashed var(--perm,#D9772B);outline-offset:-3px;position:relative}
+.pwait{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:var(--perm,#D9772B);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--card,#fff)}
+.pwchip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:var(--perm-fg);background:var(--perm-bg);border:1.5px dashed var(--perm);border-radius:999px;padding:1px 7px}
+.sent{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted,#6b7280);margin-top:3px}
 .pdot{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:var(--sick-fg)}
 .pdot::before{content:"";width:7px;height:7px;border-radius:4px;background:var(--sick)}
 .av{width:34px;height:34px;border-radius:17px;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
@@ -310,7 +314,7 @@ textarea.inp{height:auto;min-height:88px;padding:12px 14px;resize:vertical}
    (se nel frattempo qualcun altro ha salvato, riprova sui dati nuovi).
    I campi del JSON che questa app non conosce vengono conservati.
    ===================================================================== */
-const APP_VERSION='2.0.0';
+const APP_VERSION='2.0.1';
 const SUPABASE_URL='https://wnosmlcnqrjfymzjxjnd.supabase.co';
 const SUPABASE_KEY='sb_publishable_kk5hrv0K6em-ZCj-VGZkGw_lHsgFUTc';
 const TABLE='app_data',RECORD='marina_porto_antico';
@@ -421,6 +425,15 @@ const mixed=e=>e.roles.length>1;
 function empsFor(ds){if(S.role==='tutti')return EMP.slice();return EMP.filter(e=>mixed(e)?(ds||[]).some(d=>roleOn(dk(d),e.id)===S.role):e.roles.includes(S.role))}
 function empsOnDay(k,role){return EMP.filter(e=>roleOn(k,e.id)===role)}
 function pending(){return requests().filter(r=>r.status==='In attesa')}
+/* 2.0.1: richiesta in attesa che copre il giorno k (per il calendario del manager) */
+function pendOf(id,k){return requests().find(r=>r.employeeId===id&&r.status==='In attesa'&&r.type!=='Malattia'&&r.from&&k>=String(r.from).slice(0,10)&&k<=String(r.to||r.from).slice(0,10))}
+function pendLbl(r){return r.type==='Permesso'?'Permesso '+permLbl(r)+' in attesa':(r.type||'Richiesta')+' in attesa'}
+/* 2.0.1: quando è stata inviata (createdAt; per le richieste vecchie l'id è l'ora di invio) */
+function sentAt(r){const t=r.createdAt?Date.parse(r.createdAt):Number(r.id);return t>1.5e12&&t<4e12?new Date(t):null}
+function sentLbl(r){const d=sentAt(r);if(!d)return '';return 'Inviata '+d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})+' alle '+d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}
+const CLOCK='<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+function pendChip(k,id){const w=pendOf(id,k);return w?`<span class="pwchip">${CLOCK}${esc(pendLbl(w))}</span>`:''}
+function sentHtml(r){const l=sentLbl(r);return l?`<div class="sent">${CLOCK}${l}</div>`:''}
 /* Turno fisso (replica per persona): salvato nel database in settings.turnoFisso */
 function replSet(){const v=S.real.settings&&S.real.settings.turnoFisso;if(Array.isArray(v))return v.filter(id=>EMP.some(e=>e.id===id));return EMP.filter(e=>e.roles.includes('ormeggio')&&!e.roles.includes('cassa')).map(e=>e.id)}
 
@@ -609,16 +622,16 @@ function vPlanner(){
   const other=(k,e)=>mixed(e)&&S.role!=='tutti'&&roleOn(k,e.id)!==S.role;
   const tag=(k,e)=>mixed(e)?`<span style="font-size:10px;font-weight:700;opacity:.8">${roleOn(k,e.id)==='cassa'?'cassa':'ormeggio'}</span>`:'';
   const table=`<div class="grid-wrap desk-only"><table class="grid"><thead><tr><th class="emp">Personale</th>${ds.map(d=>`<th class="${special(d)?'hol':''} ${dk(d)===t?'tod':''}">${DOW[d.getDay()]} ${d.getDate()}</th>`).join('')}<th>Ore</th></tr></thead><tbody>
-   ${groups.map(([g,list])=>`<tr class="grp"><td colspan="${ds.length+2}">${g}</td></tr>`+list.map(e=>`<tr><td class="emp"><span class="row" style="gap:8px"><span class="cdot" style="background:${e.color}"></span>${esc(e.name)}</span></td>${ds.map(d=>{const k=dk(d);const s=shiftOf(k,e.id);const p=permOf(e.id,k);return `<td class="${special(d)?'hol':''}"><button class="cell k-${kind(s)}" ${other(k,e)?'style="opacity:.35"':''} data-cell="${k}|${e.id}" aria-label="${esc(e.name)} ${fmtLong(d)}: ${esc(label(s))}">${esc(label(s))}${['work','park'].includes(kind(s))?tag(k,e):''}${p?`<span class="pdot">P ${permLbl(p)}</span>`:''}</button></td>`}).join('')}<td class="hrs">${fmtH(empHours(e.id,ds))}</td></tr>`).join('')).join('')}
+   ${groups.map(([g,list])=>`<tr class="grp"><td colspan="${ds.length+2}">${g}</td></tr>`+list.map(e=>`<tr><td class="emp"><span class="row" style="gap:8px"><span class="cdot" style="background:${e.color}"></span>${esc(e.name)}</span></td>${ds.map(d=>{const k=dk(d);const s=shiftOf(k,e.id);const p=permOf(e.id,k);const w=pendOf(e.id,k);return `<td class="${special(d)?'hol':''}"><button class="cell k-${kind(s)}${w?' pend':''}" ${other(k,e)?'style="opacity:.35"':''} data-cell="${k}|${e.id}" ${w?`title="${esc(pendLbl(w))}"`:''} aria-label="${esc(e.name)} ${fmtLong(d)}: ${esc(label(s))}${w?' · '+esc(pendLbl(w)):''}">${esc(label(s))}${['work','park'].includes(kind(s))?tag(k,e):''}${p?`<span class="pdot">P ${permLbl(p)}</span>`:''}${w?`<span class="pwait">${CLOCK}</span>`:''}</button></td>`}).join('')}<td class="hrs">${fmtH(empHours(e.id,ds))}</td></tr>`).join('')).join('')}
    </tbody></table></div>`;
   const mob=`<div class="mobile-only" style="display:flex;flex-direction:column;gap:12px">
    <div class="seg"><button data-pmode="giorno" aria-pressed="${S.pMode==='giorno'}">Per giorno</button><button data-pmode="persona" aria-pressed="${S.pMode==='persona'}">Per persona</button></div>
    ${S.pMode==='giorno'?`<div class="chips-scroll" id="pday-scroll">${ds.map(d=>{const k=dk(d);return `<button class="pchip" data-pday="${k}" aria-pressed="${S.pDay===k}" ${special(d)?'style="color:var(--sick-fg)"':''}>${DOW[d.getDay()]} ${d.getDate()}</button>`}).join('')}</div>
      <section class="card" style="overflow:hidden"><div class="secttl"><b>${fmtLong(pd(S.pDay))}</b><span class="sub">${dayGroups.reduce((n,[,l])=>n+l.filter(e=>['work','park'].includes(kind(shiftOf(S.pDay,e.id)))).length,0)} in servizio</span></div><div class="daylist">
-     ${dayGroups.map(([g,list])=>(S.role==='tutti'?`<div class="lbl" style="padding:10px 14px 0;margin:0;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)">${g}</div>`:'')+(list.length?'':'<div class="empty" style="padding:14px">Nessuno in questo gruppo</div>')+list.map(e=>{const s=shiftOf(S.pDay,e.id);return `<button class="dl-row" data-cell="${S.pDay}|${e.id}"><span class="nm"><span class="av" style="background:${e.color}">${initials(e.name)}</span><span><b>${esc(e.name)}</b><small>${hours(norm(s))?fmtH(hours(norm(s)))+' h':''}</small></span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">${chip(s,S.pDay,e.id)}</span></button>`}).join('')).join('')}</div></section>`
+     ${dayGroups.map(([g,list])=>(S.role==='tutti'?`<div class="lbl" style="padding:10px 14px 0;margin:0;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)">${g}</div>`:'')+(list.length?'':'<div class="empty" style="padding:14px">Nessuno in questo gruppo</div>')+list.map(e=>{const s=shiftOf(S.pDay,e.id);return `<button class="dl-row" data-cell="${S.pDay}|${e.id}"><span class="nm"><span class="av" style="background:${e.color}">${initials(e.name)}</span><span><b>${esc(e.name)}</b><small>${hours(norm(s))?fmtH(hours(norm(s)))+' h':''}</small></span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">${pendChip(S.pDay,e.id)}${chip(s,S.pDay,e.id)}</span></button>`}).join('')).join('')}</div></section>`
    :`<div class="chips-scroll">${emps.map(e=>`<button class="pchip" data-pemp="${e.id}" aria-pressed="${S.pEmp===e.id}"><span class="cdot" style="background:${e.color}"></span>${esc(e.name)}</button>`).join('')}</div>
      <section class="card" style="overflow:hidden"><div class="secttl"><b>${esc(empName(S.pEmp))}</b><span class="sub">${fmtH(empHours(S.pEmp,ds))} h nel periodo</span></div><div class="daylist">
-     ${ds.map(d=>{const k=dk(d);const s=shiftOf(k,S.pEmp);const pe=emp(S.pEmp);return `<button class="dl-row" data-cell="${k}|${S.pEmp}" ${other(k,pe)?'style="opacity:.4"':''}><span class="nm"><span style="width:44px;text-align:center;flex-shrink:0"><b style="font-family:var(--display);font-size:18px;${special(d)?'color:var(--sick-fg)':''}">${d.getDate()}</b><small style="text-transform:uppercase">${DOW[d.getDay()]}</small></span><span><small>${[k===t?'oggi':'',mixed(pe)&&['work','park'].includes(kind(s))?(roleOn(k,pe.id)==='cassa'?'cassa':'ormeggio'):''].filter(Boolean).join(' · ')}</small></span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">${chip(s,k,S.pEmp)}</span></button>`}).join('')}</div></section>`}
+     ${ds.map(d=>{const k=dk(d);const s=shiftOf(k,S.pEmp);const pe=emp(S.pEmp);return `<button class="dl-row" data-cell="${k}|${S.pEmp}" ${other(k,pe)?'style="opacity:.4"':''}><span class="nm"><span style="width:44px;text-align:center;flex-shrink:0"><b style="font-family:var(--display);font-size:18px;${special(d)?'color:var(--sick-fg)':''}">${d.getDate()}</b><small style="text-transform:uppercase">${DOW[d.getDay()]}</small></span><span><small>${[k===t?'oggi':'',mixed(pe)&&['work','park'].includes(kind(s))?(roleOn(k,pe.id)==='cassa'?'cassa':'ormeggio'):''].filter(Boolean).join(' · ')}</small></span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">${pendChip(k,S.pEmp)}${chip(s,k,S.pEmp)}</span></button>`}).join('')}</div></section>`}
    </div>`;
   return head+table+mob+`<div class="hint">${isMgr()?'Tocca un turno per cambiarlo: si salva da solo.':'Sola consultazione.'} Ore calcolate togliendo 30 minuti di pausa solo ai turni oltre le 6 ore.</div>`;
 }
@@ -633,7 +646,7 @@ function vRichieste(){
   const gg=r=>r.type==='Permesso'?'':` · ${Math.round((pd(r.to)-pd(r.from))/864e5)+1} gg`;
   return `<div class="between"><div class="chips-scroll" style="flex:1;min-width:0">${[['attesa','In attesa'],['approvate','Approvate'],['respinte','Respinte'],['tutte','Tutte']].map(([k,l])=>`<button class="pchip" data-rf="${k}" aria-pressed="${S.rFilter===k}">${l} <span style="opacity:.65">${cnt(k)}</span></button>`).join('')}</div>
    ${isMgr()?`<button class="btn pri" data-act="newreq" style="flex-shrink:0">${I.plus}Nuova</button>`:''}</div>
-   <section class="card" style="overflow:hidden">${list.length?list.map(r=>{const e=emp(r.employeeId);return `<article class="req"><div class="top2"><span class="av" style="background:${e.color}">${initials(e.name)}</span><div class="who"><b>${esc(e.name)}</b> <span class="sub">· ${esc(r.type)}</span><div>${per(r)}${gg(r)}</div></div><span class="st ${st(r.status)}">${esc(r.status)}</span></div>
+   <section class="card" style="overflow:hidden">${list.length?list.map(r=>{const e=emp(r.employeeId);return `<article class="req"><div class="top2"><span class="av" style="background:${e.color}">${initials(e.name)}</span><div class="who"><b>${esc(e.name)}</b> <span class="sub">· ${esc(r.type)}</span><div>${per(r)}${gg(r)}</div>${sentHtml(r)}</div><span class="st ${st(r.status)}">${esc(r.status)}</span></div>
      ${r.note?`<div class="note">“${esc(r.note)}”</div>`:''}
      ${r.status==='In attesa'&&canApprove()?`<div class="acts"><button class="btn no" data-rq="${esc(r.id)}|Respinta">Respingi</button><button class="btn ok" data-rq="${esc(r.id)}|Approvata">Approva</button></div>`:''}</article>`}).join(''):`<div class="empty"><b>${S.rFilter==='attesa'?'Nessuna richiesta da approvare':'Nessuna richiesta'}</b>${S.rFilter==='attesa'?'Quando qualcuno chiede ferie o permessi la trovi qui.':''}</div>`}</section>
    <div class="hint">Approvando ferie, il turno di quei giorni diventa “Ferie” (salvo riposi e malattie). I permessi non cambiano il turno: compare il pallino rosso con le ore.</div>`;
@@ -704,7 +717,7 @@ function vEMese(){const id=S.as;const [y,m]=S.eMonth.split('-').map(Number);cons
 function vERich(){const id=S.as;const list=requests().filter(r=>r.employeeId===id).sort((a,b)=>(b.id||0)-(a.id||0));
   const st=s=>s==='Approvata'?'st-ok':s==='Respinta'?'st-no':s==='Comunicata'?'st-com':'st-wait';
   return `${isSeg()?'':`<button class="btn pri" data-act="newreq" style="min-height:54px;font-size:15.5px">${I.plus}Nuova richiesta o malattia</button>`}
-   <section class="card" style="overflow:hidden">${list.length?list.map(r=>`<article class="req"><div class="between"><b style="font-size:15.5px">${esc(r.type)}</b><span class="st ${st(r.status)}">${esc(r.status)}</span></div><div style="font-size:14px;color:var(--ink-2)">${r.type==='Permesso'?fmtIT(r.from)+' · '+permLbl(r):(r.from===r.to?fmtIT(r.from):'dal '+fmtIT(r.from)+' al '+fmtIT(r.to))}</div>${r.note?`<div class="note">“${esc(r.note)}”</div>`:''}</article>`).join(''):'<div class="empty"><b>Nessuna richiesta</b>Ferie, permessi e malattie che invii compaiono qui con il loro stato.</div>'}</section>`}
+   <section class="card" style="overflow:hidden">${list.length?list.map(r=>`<article class="req"><div class="between"><b style="font-size:15.5px">${esc(r.type)}</b><span class="st ${st(r.status)}">${esc(r.status)}</span></div><div style="font-size:14px;color:var(--ink-2)">${r.type==='Permesso'?fmtIT(r.from)+' · '+permLbl(r):(r.from===r.to?fmtIT(r.from):'dal '+fmtIT(r.from)+' al '+fmtIT(r.to))}</div>${sentHtml(r)}${r.note?`<div class="note">“${esc(r.note)}”</div>`:''}</article>`).join(''):'<div class="empty"><b>Nessuna richiesta</b>Ferie, permessi e malattie che invii compaiono qui con il loro stato.</div>'}</section>`}
 
 /* ---------- finestre ---------- */
 function wrap(t,sub,body,id){return `<div class="scrim" data-act="close"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(t)}" ${id?`id="${id}"`:''}><div class="sh-h"><div class="grow"><div class="h2">${t}</div>${sub?`<div class="sub">${sub}</div>`:''}</div><button class="x" data-act="close" aria-label="Chiudi">${I.x}</button></div>${body}</div></div>`}
@@ -713,7 +726,7 @@ function replPrev(id){return pDates().filter(d=>{const v=String(shiftOf(dk(addD(
 function vSheet(){const sh=S.sheet;if(!sh)return '';
   if(sh.k==='cell'){const e=emp(sh.id),d=pd(sh.date);const cur=norm(shiftOf(sh.date,e.id));const opts=optsFor(e.id);const p=permOf(e.id,sh.date);
     if(!sh.role)sh.role=roleOn(sh.date,e.id);
-    return wrap(esc(e.name),`${fmtLong(d)} · ${e.roles.join(' + ')}${p?' · permesso '+permLbl(p):''}`,`
+    return wrap(esc(e.name),`${fmtLong(d)} · ${e.roles.join(' + ')}${p?' · permesso '+permLbl(p):''}${(()=>{const w=pendOf(e.id,sh.date);return w?' · ⏳ '+pendLbl(w):''})()}`,`
      ${mixed(e)?`<div><span class="lbl">Ruolo in questo giorno</span><div class="seg">${e.roles.map(r=>`<button type="button" data-cellrole="${r}" aria-pressed="${sh.role===r}">${r==='cassa'?'Cassa / parcheggio':'Ormeggio'}</button>`).join('')}</div></div>`:''}
      <div><span class="lbl">Orari</span><div class="opts">${opts.map(o=>`<button class="opt k-${kind(o)}" data-setshift="${o}" aria-pressed="${cur===o}">${o}</button>`).join('')}</div></div>
      <div><span class="lbl">Assenze</span><div class="opts">${Object.entries(ABS).map(([v,l])=>`<button class="opt k-${kind(v)}" data-setshift="${v}" aria-pressed="${cur.toLowerCase()===v}">${l}</button>`).join('')}<button class="opt k-none" data-setshift="none" aria-pressed="${kind(cur)==='none'}">Nessun turno</button></div></div>
@@ -894,9 +907,9 @@ function submit(id){
   if(id==='req-form'){readReqForm();const sh=S.sheet;if(sh.busy)return;const err=m=>{sh.err=m;render()};
     let r;
     if(sh.type==='Permesso'){if(!sh.from)return err('Scegli il giorno.');const h=parseInt(sh.h||0),m=parseInt(sh.m||0);if(!h&&!m)return err('Indica la durata del permesso.');
-      r={id:Date.now(),employeeId:sh.emp,type:'Permesso',from:sh.from,to:sh.from,hours:h,minutes:m,note:sh.note||'',status:'In attesa'}}
+      r={id:Date.now(),employeeId:sh.emp,type:'Permesso',from:sh.from,to:sh.from,hours:h,minutes:m,note:sh.note||'',status:'In attesa',createdAt:new Date().toISOString()}}
     else{if(!sh.from||!sh.to)return err('Scegli le date.');if(sh.to<sh.from)return err('La data di fine è prima di quella di inizio.');if((pd(sh.to)-pd(sh.from))/864e5>92)return err('Periodo troppo lungo (massimo 3 mesi).');
-      r={id:Date.now(),employeeId:sh.emp,type:sh.type,from:sh.from,to:sh.to,hours:0,minutes:0,note:sh.note||'',status:sh.type==='Malattia'?'Comunicata':'In attesa'}}
+      r={id:Date.now(),employeeId:sh.emp,type:sh.type,from:sh.from,to:sh.to,hours:0,minutes:0,note:sh.note||'',status:sh.type==='Malattia'?'Comunicata':'In attesa',createdAt:new Date().toISOString()}}
     sh.busy=true;sh.err='';render();
     const secs=r.type==='Malattia'?['requests','sick','shifts']:['requests'];
     commit(secs,d=>{const list=arr(d,'requests');if(list.some(x=>String(x.id)===String(r.id)))return;list.unshift(r);
