@@ -112,6 +112,7 @@ svg{flex-shrink:0}
 .cell.pend{outline:2px dashed var(--perm,#D9772B);outline-offset:-3px;position:relative}
 .pwait{position:absolute;top:-5px;right:-5px;width:18px;height:18px;border-radius:50%;background:var(--perm,#D9772B);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--card,#fff)}
 .pwchip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:var(--perm-fg);background:var(--perm-bg);border:1.5px dashed var(--perm);border-radius:999px;padding:1px 7px}
+.clash{display:flex;gap:8px;align-items:flex-start;font-size:13px;font-weight:600;line-height:1.35;color:var(--sick-fg);background:var(--sick-bg);border-radius:12px;padding:10px 12px}.clash svg{flex-shrink:0;margin-top:2px}.clash.soft{color:var(--perm-fg);background:var(--perm-bg)}
 .sent{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted,#6b7280);margin-top:3px}
 .pdot{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:var(--sick-fg)}
 .pdot::before{content:"";width:7px;height:7px;border-radius:4px;background:var(--sick)}
@@ -314,7 +315,7 @@ textarea.inp{height:auto;min-height:88px;padding:12px 14px;resize:vertical}
    (se nel frattempo qualcun altro ha salvato, riprova sui dati nuovi).
    I campi del JSON che questa app non conosce vengono conservati.
    ===================================================================== */
-const APP_VERSION='2.0.1';
+const APP_VERSION='2.0.2';
 const SUPABASE_URL='https://wnosmlcnqrjfymzjxjnd.supabase.co';
 const SUPABASE_KEY='sb_publishable_kk5hrv0K6em-ZCj-VGZkGw_lHsgFUTc';
 const TABLE='app_data',RECORD='marina_porto_antico';
@@ -432,6 +433,14 @@ function pendLbl(r){return r.type==='Permesso'?'Permesso '+permLbl(r)+' in attes
 function sentAt(r){const t=r.createdAt?Date.parse(r.createdAt):Number(r.id);return t>1.5e12&&t<4e12?new Date(t):null}
 function sentLbl(r){const d=sentAt(r);if(!d)return '';return 'Inviata '+d.toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})+' alle '+d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}
 const CLOCK='<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+/* 2.0.2: ferie già chieste (in attesa o approvate) o segnate nel planner da colleghi della stessa mansione */
+function ferieClash(d,empId,from,to){const out={};if(!from||!to||to<from)return out;const mine=emp(empId).roles;
+  const same=id=>id!==empId&&emp(id).roles.some(r=>mine.includes(r));const add=(k,id)=>{(out[k]=out[k]||new Set()).add(emp(id).name)};
+  (Array.isArray(d.requests)?d.requests:[]).forEach(r=>{if(r.type!=='Ferie'||!['In attesa','Approvata'].includes(r.status)||!same(r.employeeId))return;
+    const a=String(r.from||'').slice(0,10),b=String(r.to||r.from||'').slice(0,10);if(!a||b<from||a>to)return;let x=pd(a>from?a:from);const e=pd(b<to?b:to);while(x<=e){add(dk(x),r.employeeId);x=addD(x,1)}});
+  let x=pd(from);const e=pd(to);while(x<=e){const k=dk(x),row=(d.shifts||{})[k]||{};Object.keys(row).forEach(id=>{if(same(id)&&row[id]&&norm(row[id].shift).toLowerCase()==='ferie')add(k,id)});x=addD(x,1)}
+  return out}
+function clashMsg(c){const ks=Object.keys(c).sort();if(!ks.length)return '';const t=ks.slice(0,3).map(k=>fmtIT(k)+' ('+[...c[k]].join(', ')+')').join(', ');return t+(ks.length>3?' e altri '+(ks.length-3)+' giorni':'')}
 function pendChip(k,id){const w=pendOf(id,k);return w?`<span class="pwchip">${CLOCK}${esc(pendLbl(w))}</span>`:''}
 function sentHtml(r){const l=sentLbl(r);return l?`<div class="sent">${CLOCK}${l}</div>`:''}
 /* Turno fisso (replica per persona): salvato nel database in settings.turnoFisso */
@@ -757,7 +766,7 @@ function vSheet(){const sh=S.sheet;if(!sh)return '';
      ${self?`<input type="hidden" id="rq-emp" value="${S.as}">`:`<div><label class="lbl" for="rq-emp">Persona</label><select class="inp" id="rq-emp">${EMP.map(e=>`<option value="${e.id}" ${sh.emp===e.id?'selected':''}>${esc(e.name)}</option>`).join('')}</select></div>`}
      <div><span class="lbl">Tipo</span><div class="seg">${['Ferie','Permesso','Malattia'].map(t=>`<button type="button" data-rqtype="${t}" aria-pressed="${sh.type===t}">${t}</button>`).join('')}</div></div>
      ${sh.type==='Permesso'?`<div><label class="lbl" for="rq-day">Giorno</label><input class="inp" type="date" id="rq-day" value="${sh.from||''}"></div><div class="two"><div><label class="lbl" for="rq-h">Ore</label><select class="inp" id="rq-h">${Array.from({length:9},(_,i)=>i).map(v=>`<option ${String(sh.h||0)===String(v)?'selected':''}>${v}</option>`).join('')}</select></div><div><label class="lbl" for="rq-m">Minuti</label><select class="inp" id="rq-m">${[0,15,30,45].map(v=>`<option ${String(sh.m||0)===String(v)?'selected':''}>${v}</option>`).join('')}</select></div></div>`
-     :`<div class="two"><div><label class="lbl" for="rq-from">Dal</label><input class="inp" type="date" id="rq-from" value="${sh.from||''}"></div><div><label class="lbl" for="rq-to">Al</label><input class="inp" type="date" id="rq-to" value="${sh.to||''}"></div></div>`}
+     :`<div class="two"><div><label class="lbl" for="rq-from">Dal</label><input class="inp" type="date" id="rq-from" value="${sh.from||''}"></div><div><label class="lbl" for="rq-to">Al</label><input class="inp" type="date" id="rq-to" value="${sh.to||''}"></div></div>${sh.type==='Ferie'?(()=>{const c=clashMsg(ferieClash(S.real,sh.emp||S.as,sh.from,sh.to||sh.from));return c?`<div class="clash ${isStaff()?'':'soft'}">${CLOCK}<span>${isStaff()?'Giorni non disponibili, già richiesti da un collega':'Attenzione: ferie già richieste da un collega della stessa mansione'}: ${esc(c)}</span></div>`:''})():''}`}
      ${sh.type==='Malattia'?`<div class="hint">${isStaff()?'La malattia non va approvata: viene registrata subito e comunicata al responsabile. I colleghi vedono solo che non sei in servizio.':'La malattia non va approvata: risulta “Comunicata” e i giorni diventano Malattia nel planner.'}</div>`:''}
      <div><label class="lbl" for="rq-note">Nota (facoltativa)</label><textarea class="inp" id="rq-note">${esc(sh.note||'')}</textarea></div>
      ${sh.err?`<div class="err">${esc(sh.err)}</div>`:''}<div class="foot"><button type="button" class="btn" data-act="close">Annulla</button><button type="submit" class="btn pri" ${sh.busy?'disabled':''}>${sh.busy?'Invio…':(sh.type==='Malattia'?'Comunica':'Invia richiesta')}</button></div></form>`);}
@@ -896,6 +905,7 @@ document.addEventListener('click',e=>{
   if(a==='logout'){lsDel('mpa_session');location.reload();return}
   if(a==='theme'){const r=document.documentElement;const dark=r.dataset.theme==='dark';r.dataset.theme=dark?'light':'dark';lsSet('turni-theme-v2',r.dataset.theme);S.sheet=null;return render()}
 });
+document.addEventListener('change',e=>{const id=e.target&&e.target.id;if(S.sheet&&S.sheet.k==='newreq'&&['rq-from','rq-to','rq-emp'].includes(id)){readReqForm();render()}});
 document.addEventListener('submit',e=>{e.preventDefault();submit(e.target.id)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.sheet)closeSheet()});
 window.addEventListener('scroll',()=>{const t=document.getElementById('top');if(t)t.classList.toggle('scrolled',window.scrollY>4)},{passive:true});
@@ -910,12 +920,14 @@ function submit(id){
       r={id:Date.now(),employeeId:sh.emp,type:'Permesso',from:sh.from,to:sh.from,hours:h,minutes:m,note:sh.note||'',status:'In attesa',createdAt:new Date().toISOString()}}
     else{if(!sh.from||!sh.to)return err('Scegli le date.');if(sh.to<sh.from)return err('La data di fine è prima di quella di inizio.');if((pd(sh.to)-pd(sh.from))/864e5>92)return err('Periodo troppo lungo (massimo 3 mesi).');
       r={id:Date.now(),employeeId:sh.emp,type:sh.type,from:sh.from,to:sh.to,hours:0,minutes:0,note:sh.note||'',status:sh.type==='Malattia'?'Comunicata':'In attesa',createdAt:new Date().toISOString()}}
+    let clashErr='';const blockFerie=r.type==='Ferie'&&isStaff();
+    if(blockFerie){const c=clashMsg(ferieClash(S.real,r.employeeId,r.from,r.to));if(c)return err('Giorni già richiesti da un collega della tua mansione: '+c+'. Scegli altre date o parla con il responsabile.')}
     sh.busy=true;sh.err='';render();
     const secs=r.type==='Malattia'?['requests','sick','shifts']:['requests'];
-    commit(secs,d=>{const list=arr(d,'requests');if(list.some(x=>String(x.id)===String(r.id)))return;list.unshift(r);
+    commit(secs,d=>{const list=arr(d,'requests');if(list.some(x=>String(x.id)===String(r.id)))return;if(blockFerie){const c=clashMsg(ferieClash(d,r.employeeId,r.from,r.to));if(c){clashErr='Giorni appena richiesti da un collega: '+c+'.';return 'Richiesta non inviata'}}list.unshift(r);
       if(r.type==='Malattia'){let x=pd(r.from);while(x<=pd(r.to)){mSetShift(d,dk(x),r.employeeId,'malattia');x=addD(x,1)}arr(d,'sick').unshift({empId:r.employeeId,from:r.from,to:r.to})}},
       r.type==='Malattia'?'Malattia comunicata':'Richiesta inviata')
-      .then(ok=>{if(ok){notifyRequest(r);S.sheet=null;if(S.as)S.page='erich';else{S.page='richieste';S.rFilter='tutte'}render()}else{sh.busy=false;render()}})
+      .then(ok=>{if(ok){notifyRequest(r);S.sheet=null;if(S.as)S.page='erich';else{S.page='richieste';S.rFilter='tutte'}render()}else{sh.busy=false;if(clashErr)sh.err=clashErr;render()}})
       .catch(()=>{sh.busy=false;sh.err='Non inviata: controlla la connessione e riprova.';render()});return}
   if(id==='sick-form'){const em=document.getElementById('sk-emp').value,f=document.getElementById('sk-from').value,t=document.getElementById('sk-to').value;
     if(!f||!t||t<f){S.sheet.err='Controlla le date.';return render()}S.sheet=null;render();
