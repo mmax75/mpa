@@ -315,13 +315,15 @@ textarea.inp{height:auto;min-height:88px;padding:12px 14px;resize:vertical}
    (se nel frattempo qualcun altro ha salvato, riprova sui dati nuovi).
    I campi del JSON che questa app non conosce vengono conservati.
    ===================================================================== */
-const APP_VERSION='2.0.2';
+const APP_VERSION='2.0.3';
 const SUPABASE_URL='https://wnosmlcnqrjfymzjxjnd.supabase.co';
 const SUPABASE_KEY='sb_publishable_kk5hrv0K6em-ZCj-VGZkGw_lHsgFUTc';
 const TABLE='app_data',RECORD='marina_porto_antico';
 const TELEGRAM_NOTIFY_ENDPOINT=SUPABASE_URL+'/functions/v1/notify-shift-change';
 const PONTE_GOOGLE='https://script.google.com/macros/s/AKfycbxQRG73rPcH6uxC0W4il9JWDjCbio_ycvtAw-srXp9CghmLYr61ziBfEIyTvzWrvHNlGA/exec';
 const CHAT_MAX='976775426';
+const CHAT_GABRIELE='5139009937';
+const CHAT_NOTIFICHE=[CHAT_MAX,CHAT_GABRIELE];
 /* Nota tecnica nascosta: fa ricaricare le copie vecchie dell'app (1.x) rimaste aperte sui telefoni.
    La 1.x mostra il testo delle note senza filtrarlo, quindi questa immagine "rotta" esegue location.reload().
    La 2.0 la nasconde e non la esegue mai. */
@@ -511,7 +513,7 @@ function startLive(){
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&S.user){load(true);checkVersion()}});
 
 /* ---------- notifiche Telegram (come nell'app attuale) ---------- */
-function ponte(text){try{fetch(PONTE_GOOGLE,{method:'POST',mode:'no-cors',body:JSON.stringify({chat_id:CHAT_MAX,text})})}catch(e){}}
+function ponte(text){CHAT_NOTIFICHE.forEach(id=>{try{fetch(PONTE_GOOGLE,{method:'POST',mode:'no-cors',body:JSON.stringify({chat_id:id,text})})}catch(e){}})}
 function periodo(r){return r.type==='Permesso'?`il giorno ${fmtIT(r.from)} (${parseInt(r.hours||0)}h${parseInt(r.minutes||0)>0?' '+parseInt(r.minutes)+'m':''})`:(r.from===r.to?`il giorno ${fmtIT(r.from)}`:`dal ${fmtIT(r.from)} al ${fmtIT(r.to)}`)}
 function notifyRequest(r){
   if(r.type==='Malattia')ponte(`🤒 *Malattia comunicata da App Turni*\n\n👤 *Dipendente:* ${empName(r.employeeId)}\n📅 *Periodo:* ${periodo(r)}\n📝 *Note:* _"${r.note||'Nessuna nota dichiarata'}"_`);
