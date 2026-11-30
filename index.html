@@ -299,6 +299,33 @@ textarea.inp{height:auto;min-height:88px;padding:12px 14px;resize:vertical}
 .live.sav i{background:var(--amber)}
 .tdot{position:absolute;top:6px;left:calc(50% + 12px);width:9px;height:9px;border-radius:5px;background:var(--sick);box-shadow:0 0 0 2px var(--card)}
 @media (min-width:960px){.tdot{position:static;margin-left:auto;box-shadow:none}}
+
+/* 2.0.4 swipe giorni nel planner (telefono) */
+.pswipe{touch-action:pan-y}
+.swin-l{animation:swinL .2s ease-out}.swin-r{animation:swinR .2s ease-out}
+@keyframes swinL{from{transform:translateX(40px);opacity:.3}to{transform:none;opacity:1}}
+@keyframes swinR{from{transform:translateX(-40px);opacity:.3}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.swin-l,.swin-r{animation:none}}
+/* 2.0.4 scambi */
+.swbox{background:var(--perm-bg);border:2px solid var(--perm);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.swbox .t{font-family:var(--display);font-weight:800;font-size:17px;color:var(--perm-fg);display:flex;align-items:center;gap:8px}
+.swcard{padding:14px 16px;border-bottom:1px solid var(--paper-2);display:flex;flex-direction:column;gap:8px}
+.swcard:last-child{border-bottom:0}
+.swl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:14px;align-items:baseline}
+.swl b{font-weight:800}
+.swl .k{font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.swchg{font-size:12.5px;color:var(--ink-2);background:var(--paper-2);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:3px}
+.swwarn{font-size:12.5px;font-weight:700;color:var(--perm-fg);background:var(--perm-bg);border-radius:12px;padding:8px 10px}
+.swm{position:absolute;bottom:-5px;right:-5px;min-width:18px;height:18px;border-radius:9px;background:var(--navy);color:var(--on-navy);font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--card,#fff)}
+.cell.swd{position:relative}
+.swchip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:800;color:var(--navy-ink);background:var(--navy-soft);border-radius:999px;padding:1px 8px}
+.swopts{display:flex;flex-wrap:wrap;gap:8px}
+.swopts button{min-height:44px;border:0;border-radius:12px;padding:6px 12px;background:var(--card);box-shadow:0 0 0 1px var(--line-2);font-weight:700;font-size:13.5px;color:var(--ink);display:flex;flex-direction:column;align-items:flex-start;line-height:1.2}
+.swopts button small{font-weight:600;font-size:11.5px;color:var(--muted)}
+.swopts button[aria-pressed="true"]{background:var(--navy);color:var(--on-navy);box-shadow:none}
+.swopts button[aria-pressed="true"] small{color:var(--on-navy);opacity:.8}
+.tdot2{position:absolute;top:6px;left:calc(50% - 26px);width:9px;height:9px;border-radius:5px;background:var(--perm);box-shadow:0 0 0 2px var(--card)}
+@media (min-width:960px){.tdot2{position:static;box-shadow:none;margin-left:6px}}
 </style>
 </head>
 <body>
@@ -315,7 +342,7 @@ textarea.inp{height:auto;min-height:88px;padding:12px 14px;resize:vertical}
    (se nel frattempo qualcun altro ha salvato, riprova sui dati nuovi).
    I campi del JSON che questa app non conosce vengono conservati.
    ===================================================================== */
-const APP_VERSION='2.0.3';
+const APP_VERSION='2.0.4';
 const SUPABASE_URL='https://wnosmlcnqrjfymzjxjnd.supabase.co';
 const SUPABASE_KEY='sb_publishable_kk5hrv0K6em-ZCj-VGZkGw_lHsgFUTc';
 const TABLE='app_data',RECORD='marina_porto_antico';
@@ -373,9 +400,9 @@ function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
 
 /* ---------- stato ---------- */
 const S={user:null,ready:false,err:'',live:false,updatedAt:null,saving:0,loadedAt:null,
-  real:{shifts:{},requests:[],sick:[],notes:{},customShiftOptions:{},lastUpdates:{},settings:{}},
+  real:{shifts:{},requests:[],sick:[],notes:{},customShiftOptions:{},lastUpdates:{},settings:{},swaps:[]},
   page:'oggi',day:today(),pView:'week',pAnchor:today(),pMode:'giorno',pDay:null,pEmp:'gabriele',role:'tutti',
-  rFilter:'attesa',aMonth:monthKey(today()),sheet:null,toast:null,as:null,eDay:today(),eMonth:monthKey(today()),eShowOff:false,
+  rFilter:'attesa',rTab:'rich',aMonth:monthKey(today()),sheet:null,toast:null,as:null,eDay:today(),eMonth:monthKey(today()),eShowOff:false,
   loginErr:'',needRender:false};
 const isMgr=()=>!!S.user&&S.user.role==='manager';
 const isSeg=()=>!!S.user&&S.user.role==='segreteria';
@@ -439,14 +466,73 @@ const CLOCK='<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke=
 function ferieClash(d,empId,from,to){const out={};if(!from||!to||to<from)return out;const mine=emp(empId).roles;
   const same=id=>id!==empId&&emp(id).roles.some(r=>mine.includes(r));const add=(k,id)=>{(out[k]=out[k]||new Set()).add(emp(id).name)};
   (Array.isArray(d.requests)?d.requests:[]).forEach(r=>{if(r.type!=='Ferie'||!['In attesa','Approvata'].includes(r.status)||!same(r.employeeId))return;
-    const a=String(r.from||'').slice(0,10),b=String(r.to||r.from||'').slice(0,10);if(!a||b<from||a>to)return;let x=pd(a>from?a:from);const e=pd(b<to?b:to);while(x<=e){add(dk(x),r.employeeId);x=addD(x,1)}});
+    const a=String(r.from||'').slice(0,10),b=String(r.to||r.from||'').slice(0,10);if(!a||b<from||a>to)return;let x=pd(a>from?a:from);const e=pd(b<to?b:to);while(x<=e){const kk=dk(x),w=((d.shifts||{})[kk]||{})[r.employeeId];if(!(w&&['work','park'].includes(kind(w.shift))))add(kk,r.employeeId);x=addD(x,1)}});
   let x=pd(from);const e=pd(to);while(x<=e){const k=dk(x),row=(d.shifts||{})[k]||{};Object.keys(row).forEach(id=>{if(same(id)&&row[id]&&norm(row[id].shift).toLowerCase()==='ferie')add(k,id)});x=addD(x,1)}
   return out}
 function clashMsg(c){const ks=Object.keys(c).sort();if(!ks.length)return '';const t=ks.slice(0,3).map(k=>fmtIT(k)+' ('+[...c[k]].join(', ')+')').join(', ');return t+(ks.length>3?' e altri '+(ks.length-3)+' giorni':'')}
 function pendChip(k,id){const w=pendOf(id,k);return w?`<span class="pwchip">${CLOCK}${esc(pendLbl(w))}</span>`:''}
+function swChip(k,id){const x=swapMarkTxt(k,id);return x?`<span class="swchip">⇄ ${esc(x)}</span>`:''}
 function sentHtml(r){const l=sentLbl(r);return l?`<div class="sent">${CLOCK}${l}</div>`:''}
 /* Turno fisso (replica per persona): salvato nel database in settings.turnoFisso */
 function replSet(){const v=S.real.settings&&S.real.settings.turnoFisso;if(Array.isArray(v))return v.filter(id=>EMP.some(e=>e.id===id));return EMP.filter(e=>e.roles.includes('ormeggio')&&!e.roles.includes('cassa')).map(e=>e.id)}
+
+/* ---------- 2.0.4 SCAMBIO TURNI tra colleghi ----------
+   Scambio diretto e "puro": A cede il suo turno del giorno ka a B, B cede il suo turno del giorno kb ad A.
+   Nei giorni coinvolti le due caselle si invertono; ferie, malattia e permesso non passano all'altro (diventano Riposo).
+   Nessuna approvazione: basta la conferma del collega. Il manager ne ha evidenza (Scambi + Telegram + segno ⇄). */
+const SWAP_EXCL=['security','djily','gabriele'];
+const SWAP_DAYS=60;
+const canSwapEmp=id=>!!id&&!SWAP_EXCL.includes(id)&&EMP.some(e=>e.id===id);
+function swaps(){return Array.isArray(S.real.swaps)?S.real.swaps:[]}
+function nowMin(){const n=new Date();return n.getHours()*60+n.getMinutes()}
+/* turno ancora da fare: giorno futuro, oppure oggi ma non ancora iniziato */
+function isFut(k,s){const t=dk(today());if(k>t)return true;if(k<t)return false;const sp=span(norm(s));return !!sp&&sp[0]>nowMin()}
+const isWork=s=>['work','park'].includes(kind(s));
+function fmtS(k){const d=pd(k);return DOW[d.getDay()]+' '+d.getDate()+' '+MESI[d.getMonth()].slice(0,3)}
+function dRole(d,k,id){const e=emp(id);if(e.roles.length===1)return e.roles[0];const en=d.shifts&&d.shifts[k]&&d.shifts[k][id];if(en&&en.roleSet&&e.roles.includes(en.role))return en.role;return CASH_ONLY.includes(norm(dShift(d,k,id)))?'cassa':'ormeggio'}
+/* turni futuri di una persona (prossimi 60 giorni), eventualmente solo di una mansione */
+function futShifts(id,role){const out=[];const t=today();for(let i=0;i<=SWAP_DAYS;i++){const k=dk(addD(t,i));const s=shiftOf(k,id);if(isWork(s)&&isFut(k,s)&&(!role||roleOn(k,id)===role))out.push({k,s})}return out}
+/* colleghi della stessa mansione del turno scelto */
+function swapMates(a,ka){const r=roleOn(ka,a);return EMP.filter(e=>e.id!==a&&canSwapEmp(e.id)&&e.roles.includes(r))}
+/* cosa cambia nei dati d: elenco {k,id,from,to,role} */
+function swapPlan(d,sw){const days=[...new Set([sw.ka,sw.kb])];const out=[];const pass=v=>['ferie','sick','perm'].includes(kind(v))?'riposo':v;
+  days.forEach(k=>{const va=dShift(d,k,sw.a),vb=dShift(d,k,sw.b);const ra=dRole(d,k,sw.a),rb=dRole(d,k,sw.b);
+    const na=pass(vb),nb=pass(va);
+    if(na!==va)out.push({k,id:sw.a,from:va,to:na,role:isWork(na)?rb:null});
+    if(nb!==vb)out.push({k,id:sw.b,from:vb,to:nb,role:isWork(nb)?ra:null})});
+  return out}
+function swapApply(d,sw){swapPlan(d,sw).forEach(c=>mSetShift(d,c.k,c.id,c.to,c.role))}
+/* avviso (non blocca): meno di 11 ore di riposo tra due turni dopo lo scambio */
+function swapRest(d,sw){const plan=swapPlan(d,sw);const after=(k,id)=>{const c=plan.find(x=>x.k===k&&x.id===id);return c?c.to:dShift(d,k,id)};const msgs=[];
+  [sw.a,sw.b].forEach(id=>{const ks=new Set();[sw.ka,sw.kb].forEach(k=>{ks.add(dk(addD(pd(k),-1))+'|'+k);ks.add(k+'|'+dk(addD(pd(k),1)))});
+    ks.forEach(p=>{const [k1,k2]=p.split('|');const s1=span(norm(after(k1,id))),s2=span(norm(after(k2,id)));if(!s1||!s2)return;const gap=24*60-s1[1]+s2[0];
+      if(gap<11*60)msgs.push(empName(id)+': solo '+fmtH(gap/60)+' h di riposo tra '+fmtS(k1)+' e '+fmtS(k2))})});
+  return [...new Set(msgs)]}
+/* la proposta vale ancora? (turni invariati e ancora da fare) */
+function swapValid(sw){return shiftOf(sw.ka,sw.a)===sw.sa&&shiftOf(sw.kb,sw.b)===sw.sb&&isFut(sw.ka,sw.sa)&&isFut(sw.kb,sw.sb)}
+function swapSt(sw){if(sw.status!=='In attesa')return sw.status;if(swapValid(sw))return 'In attesa';const t=dk(today());return (sw.ka<t||sw.kb<t||!isFut(sw.ka,sw.sa)||!isFut(sw.kb,sw.sb))?'Scaduta':'Non più valida'}
+const swStCls=s=>s==='Fatto'?'st-ok':s==='In attesa'?'st-wait':s==='Rifiutato'?'st-no':'st-com';
+const swStLbl=s=>({'Fatto':'Fatto','In attesa':'In attesa','Rifiutato':'Rifiutato','Annullato':'Annullato','Scaduta':'Scaduta','Non più valida':'Non più valida','Non valido':'Non più valida'}[s]||s);
+function swIncoming(id){return swaps().filter(x=>x.b===id&&swapSt(x)==='In attesa')}
+function swOutgoing(id){return swaps().filter(x=>x.a===id&&swapSt(x)==='In attesa')}
+/* segno ⇄ sul turno che una persona fa per effetto di uno scambio */
+function swapMark(k,id){const s=shiftOf(k,id);return swaps().find(x=>x.status==='Fatto'&&((x.ka===k&&x.b===id&&x.sa===s)||(x.kb===k&&x.a===id&&x.sb===s)))}
+function swapMarkTxt(k,id){const x=swapMark(k,id);if(!x)return '';const o=x.a===id?x.b:x.a;const d=x.decidedAt?new Date(x.decidedAt):null;return 'scambiato con '+empName(o)+(d?' il '+d.toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'}):'')}
+const SWI='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>';
+function swLines(sw,v){const A=empName(sw.a),B=empName(sw.b);const ta=`${fmtS(sw.ka)} · ${esc(label(sw.sa))}`,tb=`${fmtS(sw.kb)} · ${esc(label(sw.sb))}`;
+  if(v===sw.b)return `<div class="swl"><span class="k">Prendi tu</span><span><b>${ta}</b> <span class="sub">(di ${esc(A)})</span></span><span class="k">${esc(A)} fa</span><span><b>${tb}</b> <span class="sub">(il tuo)</span></span></div>`;
+  if(v===sw.a)return `<div class="swl"><span class="k">${esc(B)} fa</span><span><b>${ta}</b> <span class="sub">(il tuo)</span></span><span class="k">Prendi tu</span><span><b>${tb}</b> <span class="sub">(di ${esc(B)})</span></span></div>`;
+  return `<div class="swl"><span class="k">${esc(B)} fa</span><span><b>${ta}</b> <span class="sub">(di ${esc(A)})</span></span><span class="k">${esc(A)} fa</span><span><b>${tb}</b> <span class="sub">(di ${esc(B)})</span></span></div>`}
+function swChanges(d,sw){const p=swapPlan(d,sw);if(!p.length)return '';return `<div class="swchg"><b style="font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)">Cosa cambia</b>${p.map(c=>`<span>${fmtS(c.k)} · <b>${esc(empName(c.id))}</b>: ${esc(label(c.from))} → <b>${esc(label(c.to))}</b>${kind(c.from)==='ferie'?' (ferie tolte)':''}</span>`).join('')}</div>`}
+function swWarn(d,sw){const w=swapRest(d,sw);return w.length?`<div class="swwarn">⚠ ${w.map(esc).join('<br>⚠ ')}</div>`:''}
+function swWhen(sw){const t=sw.decidedAt||sw.createdAt;if(!t)return '';const d=new Date(t);return d.toLocaleDateString('it-IT',{day:'numeric',month:'short'})+' alle '+d.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}
+/* "nuovi" per il manager: scambi fatti dopo l'ultima apertura della linguetta Scambi */
+function swSeenAt(key){return Number(getSeen()[key]||0)}
+function swMarkSeen(key){const s=getSeen();s[key]=Date.now();lsSet(seenKey(),JSON.stringify(s))}
+function swNewMgr(){const t=swSeenAt('swapsMgr');return swaps().filter(x=>x.status==='Fatto'&&Date.parse(x.decidedAt||0)>t).length}
+function swNewMine(id){const t=swSeenAt('swapsMe');return swaps().some(x=>x.a===id&&['Fatto','Rifiutato'].includes(x.status)&&Date.parse(x.decidedAt||0)>t)}
+function notifySwap(sw){const A=empName(sw.a),B=empName(sw.b);
+  ponte(`⇄ *Scambio turno da App Turni*\n\n👤 *${A}* ⇄ *${B}*\n📅 ${B} fa ${fmtS(sw.ka)} ${label(sw.sa)} (turno di ${A})\n📅 ${A} fa ${fmtS(sw.kb)} ${label(sw.sb)} (turno di ${B})\n✅ Confermato da ${B}`)}
 
 /* ---------- modifiche sui dati (lavorano sempre sulla copia appena riletta dal database) ---------- */
 function mSetShift(d,k,id,val,role){if(!d.shifts||typeof d.shifts!=='object')d.shifts={};if(!d.shifts[k]||typeof d.shifts[k]!=='object')d.shifts[k]={};const e=emp(id);
@@ -461,9 +547,9 @@ function H(x){return Object.assign({apikey:SUPABASE_KEY,Authorization:'Bearer '+
 async function fetchRow(){const res=await fetch(`${SUPABASE_URL}/rest/v1/${TABLE}?id=eq.${RECORD}&select=data,updated_at`,{headers:H({'Cache-Control':'no-cache'}),cache:'no-store'});
   if(!res.ok)throw new Error('HTTP '+res.status);const rows=await res.json();if(!rows||!rows[0])throw new Error('dati non trovati');return rows[0]}
 function applyRow(row){const d=(row&&row.data)||{};
-  S.real={shifts:d.shifts||{},requests:d.requests||[],sick:d.sick||[],notes:d.notes||{},customShiftOptions:d.customShiftOptions||{},lastUpdates:d.lastUpdates||{},settings:d.settings||{}};
+  S.real={shifts:d.shifts||{},requests:d.requests||[],sick:d.sick||[],notes:d.notes||{},customShiftOptions:d.customShiftOptions||{},lastUpdates:d.lastUpdates||{},settings:d.settings||{},swaps:Array.isArray(d.swaps)?d.swaps:[]};
   S.updatedAt=row?row.updated_at:null;S.ready=true;S.err='';S.loadedAt=new Date()}
-const sz=d=>({sh:Object.keys(d.shifts||{}).length,rq:Array.isArray(d.requests)?d.requests.length:0,sk:Array.isArray(d.sick)?d.sick.length:0,nt:Object.keys(d.notes||{}).length});
+const sz=d=>({sh:Object.keys(d.shifts||{}).length,rq:Array.isArray(d.requests)?d.requests.length:0,sk:Array.isArray(d.sick)?d.sick.length:0,nt:Object.keys(d.notes||{}).length,sw:Array.isArray(d.swaps)?d.swaps.length:0});
 let queue=Promise.resolve();
 /* Salva una modifica. mutate(data) riceve i dati appena letti; se restituisce una stringa la modifica non si fa (messaggio). */
 function commit(sections,mutate,okMsg,opt){const p=queue.then(()=>doCommit(sections,mutate,okMsg,opt||{}));queue=p.catch(()=>{});return p}
@@ -479,7 +565,7 @@ async function doCommit(sections,mutate,okMsg,opt){
       if(typeof res==='string'){applyRow(row);toast(res);return false}
       /* protezione: nessuna modifica può far sparire richieste, malattie o note, né più di un mese di turni */
       const after=sz(data);
-      if(after.rq<before.rq||after.sk<before.sk||after.sh<before.sh-(opt.maxDays||0)||after.nt<before.nt-(opt.maxNotes||0))throw new Error('controllo di sicurezza: salvataggio bloccato');
+      if(after.rq<before.rq||after.sk<before.sk||after.sw<before.sw||after.sh<before.sh-(opt.maxDays||0)||after.nt<before.nt-(opt.maxNotes||0))throw new Error('controllo di sicurezza: salvataggio bloccato');
       if(sections.length){data.lastUpdates=Object.assign({shifts:0,requests:0,sick:0,notes:0},data.lastUpdates||{});const now=Date.now();sections.forEach(s=>data.lastUpdates[s]=now)}
       const filt=row.updated_at?'&updated_at=eq.'+encodeURIComponent(row.updated_at):'&updated_at=is.null';
       const r=await fetch(`${SUPABASE_URL}/rest/v1/${TABLE}?id=eq.${RECORD}${filt}`,{method:'PATCH',headers:H({'Content-Type':'application/json',Prefer:'return=representation'}),body:JSON.stringify({data,updated_at:new Date().toISOString()})});
@@ -534,6 +620,7 @@ const I={
  planner:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>',
  richieste:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>',
  assenze:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z"/></svg>',
+ scambi:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg>',
  note:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 12h8M8 16h6"/></svg>',
  l:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
  r:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>',
@@ -560,21 +647,22 @@ function vLogin(){return `<div class="login"><div class="hd"><span style="color:
   <div class="hint" style="text-align:center">Stesso nome utente e stessa password di prima.</div></form></div>`}
 
 function vTop(){
-  const t={oggi:'Oggi',planner:'Planner',richieste:'Richieste',assenze:'Assenze',note:'Note di servizio',eturni:isStaff()?'I miei turni':'Turni',emese:isStaff()?'Il mio mese':'Mese',erich:isStaff()?'Le mie richieste':'Richieste'}[S.page];
+  const t={oggi:'Oggi',planner:'Planner',richieste:'Richieste',assenze:'Assenze',note:'Note di servizio',eturni:isStaff()?'I miei turni':'Turni',emese:isStaff()?'Il mio mese':'Mese',erich:isStaff()?'Le mie richieste':'Richieste',escambi:'Scambi'}[S.page];
   const ago=S.loadedAt?S.loadedAt.toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}):'';
   const st=S.saving?'<span class="live sav"><i></i>Salvataggio…</span>':`<span class="live ${S.err?'off':''}"><i></i>${S.err?'Non collegato':(S.live?'Live':'Aggiornato')+' '+ago}</span>`;
   const left=(S.as&&!isStaff())?`<button class="asbtn" data-act="aspick" aria-label="Vista dipendente: ${esc(empName(S.as))}. Cambia">${I.person.replace(/20/g,'14')}${esc(empName(S.as))} ▾</button>`:`<div class="eyebrow">Turni MPA · ${esc(S.user.name)}</div>`;
   return `<header class="top" id="top"><div class="top-in"><div class="grow">${left}<h1 class="ttl">${t}</h1></div>
    ${st}<button class="iconbtn" data-act="menu" aria-label="Altre azioni">${I.more}</button></div></header>`}
 
-function tabBtn(k,l,ic,badge){const dot=!badge&&S.page!==k&&hasNew(k);return `<button class="tab" data-page="${k}" ${S.page===k?'aria-current="page"':''}><span class="ti">${I[ic]}</span>${l}${badge?`<span class="badge">${badge}</span>`:''}${dot?'<span class="tdot" aria-label="novità"></span>':''}</button>`}
+function tabBtn(k,l,ic,badge,dot2){const dot=!badge&&S.page!==k&&hasNew(k);return `<button class="tab" data-page="${k}" ${S.page===k?'aria-current="page"':''}><span class="ti">${I[ic]}</span>${l}${badge?`<span class="badge">${badge}</span>`:''}${dot?'<span class="tdot" aria-label="novità"></span>':''}${dot2?'<span class="tdot2" aria-label="scambi nuovi"></span>':''}</button>`}
 function vTabs(){
   if(S.as){const n=requests().filter(r=>r.employeeId===S.as&&r.status==='In attesa').length;
-    const T=[['eturni','Turni','oggi'],['emese','Mese','planner'],['erich','Richieste','richieste']];
+    const T=[['eturni','Turni','oggi'],['emese','Mese','planner'],['escambi','Scambi','scambi'],['erich','Richieste','richieste']];
     const last=isStaff()?tabBtn('note','Note','note'):`<button class="tab" data-act="exitas"><span class="ti">${I.exit}</span>${isSeg()?'Indietro':'Manager'}</button>`;
-    return `<nav class="tabs" aria-label="Sezioni" style="grid-template-columns:repeat(4,1fr)">${T.map(([k,l,ic])=>tabBtn(k,l,ic,k==='erich'?n:0)).join('')}${last}</nav>`}
+    const ns=swIncoming(S.as).length;
+    return `<nav class="tabs" aria-label="Sezioni" style="grid-template-columns:repeat(5,1fr)">${T.map(([k,l,ic])=>tabBtn(k,l,ic,k==='erich'?n:k==='escambi'?ns:0,k==='escambi'&&S.page!=='escambi'&&isStaff()&&swNewMine(S.as))).join('')}${last}</nav>`}
   const n=pending().length;const T=[['oggi','Oggi'],['planner','Planner'],['richieste','Richieste'],['assenze','Assenze'],['note','Note']];
-  return `<nav class="tabs" aria-label="Sezioni">${T.map(([k,l])=>tabBtn(k,l,k,k==='richieste'?n:0)).join('')}</nav>`}
+  const nsw=swNewMgr();return `<nav class="tabs" aria-label="Sezioni">${T.map(([k,l])=>tabBtn(k,l,k,k==='richieste'?n:0,k==='richieste'&&nsw>0&&!(S.page==='richieste'&&S.rTab==='scambi'))).join('')}</nav>`}
 
 function strip(sel,base,attr){const m=monday(base);const t=dk(today());
   return `<div class="strip"><button class="arrow" data-${attr}-shift="-7" aria-label="Settimana precedente">${I.l}</button><div class="days">${Array.from({length:7},(_,i)=>{const d=addD(m,i);const k=dk(d);
@@ -633,35 +721,57 @@ function vPlanner(){
   const other=(k,e)=>mixed(e)&&S.role!=='tutti'&&roleOn(k,e.id)!==S.role;
   const tag=(k,e)=>mixed(e)?`<span style="font-size:10px;font-weight:700;opacity:.8">${roleOn(k,e.id)==='cassa'?'cassa':'ormeggio'}</span>`:'';
   const table=`<div class="grid-wrap desk-only"><table class="grid"><thead><tr><th class="emp">Personale</th>${ds.map(d=>`<th class="${special(d)?'hol':''} ${dk(d)===t?'tod':''}">${DOW[d.getDay()]} ${d.getDate()}</th>`).join('')}<th>Ore</th></tr></thead><tbody>
-   ${groups.map(([g,list])=>`<tr class="grp"><td colspan="${ds.length+2}">${g}</td></tr>`+list.map(e=>`<tr><td class="emp"><span class="row" style="gap:8px"><span class="cdot" style="background:${e.color}"></span>${esc(e.name)}</span></td>${ds.map(d=>{const k=dk(d);const s=shiftOf(k,e.id);const p=permOf(e.id,k);const w=pendOf(e.id,k);return `<td class="${special(d)?'hol':''}"><button class="cell k-${kind(s)}${w?' pend':''}" ${other(k,e)?'style="opacity:.35"':''} data-cell="${k}|${e.id}" ${w?`title="${esc(pendLbl(w))}"`:''} aria-label="${esc(e.name)} ${fmtLong(d)}: ${esc(label(s))}${w?' · '+esc(pendLbl(w)):''}">${esc(label(s))}${['work','park'].includes(kind(s))?tag(k,e):''}${p?`<span class="pdot">P ${permLbl(p)}</span>`:''}${w?`<span class="pwait">${CLOCK}</span>`:''}</button></td>`}).join('')}<td class="hrs">${fmtH(empHours(e.id,ds))}</td></tr>`).join('')).join('')}
+   ${groups.map(([g,list])=>`<tr class="grp"><td colspan="${ds.length+2}">${g}</td></tr>`+list.map(e=>`<tr><td class="emp"><span class="row" style="gap:8px"><span class="cdot" style="background:${e.color}"></span>${esc(e.name)}</span></td>${ds.map(d=>{const k=dk(d);const s=shiftOf(k,e.id);const p=permOf(e.id,k);const w=pendOf(e.id,k);return `<td class="${special(d)?'hol':''}"><button class="cell k-${kind(s)}${w?' pend':''}${swapMark(k,e.id)?' swd':''}" ${other(k,e)?'style="opacity:.35"':''} data-cell="${k}|${e.id}" ${w?`title="${esc(pendLbl(w))}"`:''} aria-label="${esc(e.name)} ${fmtLong(d)}: ${esc(label(s))}${w?' · '+esc(pendLbl(w)):''}">${esc(label(s))}${['work','park'].includes(kind(s))?tag(k,e):''}${p?`<span class="pdot">P ${permLbl(p)}</span>`:''}${w?`<span class="pwait">${CLOCK}</span>`:''}${(()=>{const x=swapMarkTxt(k,e.id);return x?`<span class="swm" title="${esc(x)}" aria-label="${esc(x)}">⇄</span>`:''})()}</button></td>`}).join('')}<td class="hrs">${fmtH(empHours(e.id,ds))}</td></tr>`).join('')).join('')}
    </tbody></table></div>`;
   const mob=`<div class="mobile-only" style="display:flex;flex-direction:column;gap:12px">
    <div class="seg"><button data-pmode="giorno" aria-pressed="${S.pMode==='giorno'}">Per giorno</button><button data-pmode="persona" aria-pressed="${S.pMode==='persona'}">Per persona</button></div>
    ${S.pMode==='giorno'?`<div class="chips-scroll" id="pday-scroll">${ds.map(d=>{const k=dk(d);return `<button class="pchip" data-pday="${k}" aria-pressed="${S.pDay===k}" ${special(d)?'style="color:var(--sick-fg)"':''}>${DOW[d.getDay()]} ${d.getDate()}</button>`}).join('')}</div>
-     <section class="card" style="overflow:hidden"><div class="secttl"><b>${fmtLong(pd(S.pDay))}</b><span class="sub">${dayGroups.reduce((n,[,l])=>n+l.filter(e=>['work','park'].includes(kind(shiftOf(S.pDay,e.id)))).length,0)} in servizio</span></div><div class="daylist">
-     ${dayGroups.map(([g,list])=>(S.role==='tutti'?`<div class="lbl" style="padding:10px 14px 0;margin:0;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)">${g}</div>`:'')+(list.length?'':'<div class="empty" style="padding:14px">Nessuno in questo gruppo</div>')+list.map(e=>{const s=shiftOf(S.pDay,e.id);return `<button class="dl-row" data-cell="${S.pDay}|${e.id}"><span class="nm"><span class="av" style="background:${e.color}">${initials(e.name)}</span><span><b>${esc(e.name)}</b><small>${hours(norm(s))?fmtH(hours(norm(s)))+' h':''}</small></span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">${pendChip(S.pDay,e.id)}${chip(s,S.pDay,e.id)}</span></button>`}).join('')).join('')}</div></section>`
+     <section class="card pswipe${S.swipeDir?' swin-'+S.swipeDir:''}" id="pday-card" style="overflow:hidden"><div class="secttl"><b>${fmtLong(pd(S.pDay))}</b><span class="sub">${dayGroups.reduce((n,[,l])=>n+l.filter(e=>['work','park'].includes(kind(shiftOf(S.pDay,e.id)))).length,0)} in servizio</span></div><div class="daylist">
+     ${dayGroups.map(([g,list])=>(S.role==='tutti'?`<div class="lbl" style="padding:10px 14px 0;margin:0;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)">${g}</div>`:'')+(list.length?'':'<div class="empty" style="padding:14px">Nessuno in questo gruppo</div>')+list.map(e=>{const s=shiftOf(S.pDay,e.id);return `<button class="dl-row" data-cell="${S.pDay}|${e.id}"><span class="nm"><span class="av" style="background:${e.color}">${initials(e.name)}</span><span><b>${esc(e.name)}</b><small>${hours(norm(s))?fmtH(hours(norm(s)))+' h':''}</small></span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">${pendChip(S.pDay,e.id)}${swChip(S.pDay,e.id)}${chip(s,S.pDay,e.id)}</span></button>`}).join('')).join('')}</div></section>`
    :`<div class="chips-scroll">${emps.map(e=>`<button class="pchip" data-pemp="${e.id}" aria-pressed="${S.pEmp===e.id}"><span class="cdot" style="background:${e.color}"></span>${esc(e.name)}</button>`).join('')}</div>
      <section class="card" style="overflow:hidden"><div class="secttl"><b>${esc(empName(S.pEmp))}</b><span class="sub">${fmtH(empHours(S.pEmp,ds))} h nel periodo</span></div><div class="daylist">
-     ${ds.map(d=>{const k=dk(d);const s=shiftOf(k,S.pEmp);const pe=emp(S.pEmp);return `<button class="dl-row" data-cell="${k}|${S.pEmp}" ${other(k,pe)?'style="opacity:.4"':''}><span class="nm"><span style="width:44px;text-align:center;flex-shrink:0"><b style="font-family:var(--display);font-size:18px;${special(d)?'color:var(--sick-fg)':''}">${d.getDate()}</b><small style="text-transform:uppercase">${DOW[d.getDay()]}</small></span><span><small>${[k===t?'oggi':'',mixed(pe)&&['work','park'].includes(kind(s))?(roleOn(k,pe.id)==='cassa'?'cassa':'ormeggio'):''].filter(Boolean).join(' · ')}</small></span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">${pendChip(k,S.pEmp)}${chip(s,k,S.pEmp)}</span></button>`}).join('')}</div></section>`}
+     ${ds.map(d=>{const k=dk(d);const s=shiftOf(k,S.pEmp);const pe=emp(S.pEmp);return `<button class="dl-row" data-cell="${k}|${S.pEmp}" ${other(k,pe)?'style="opacity:.4"':''}><span class="nm"><span style="width:44px;text-align:center;flex-shrink:0"><b style="font-family:var(--display);font-size:18px;${special(d)?'color:var(--sick-fg)':''}">${d.getDate()}</b><small style="text-transform:uppercase">${DOW[d.getDay()]}</small></span><span><small>${[k===t?'oggi':'',mixed(pe)&&['work','park'].includes(kind(s))?(roleOn(k,pe.id)==='cassa'?'cassa':'ormeggio'):''].filter(Boolean).join(' · ')}</small></span></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">${pendChip(k,S.pEmp)}${swChip(k,S.pEmp)}${chip(s,k,S.pEmp)}</span></button>`}).join('')}</div></section>`}
    </div>`;
   return head+table+mob+`<div class="hint">${isMgr()?'Tocca un turno per cambiarlo: si salva da solo.':'Sola consultazione.'} Ore calcolate togliendo 30 minuti di pausa solo ai turni oltre le 6 ore.</div>`;
 }
 
 /* RICHIESTE */
 function vRichieste(){
+  const nsw=swNewMgr();
+  const tabsRS=`<div class="seg" role="tablist"><button data-rtab="rich" aria-pressed="${S.rTab!=='scambi'}">Richieste${pending().length?' <span style="opacity:.65">'+pending().length+'</span>':''}</button><button data-rtab="scambi" aria-pressed="${S.rTab==='scambi'}">Scambi${nsw&&S.rTab!=='scambi'?` <span class="badge" style="position:static;display:inline-flex;background:var(--perm)">${nsw}</span>`:''}</button></div>`;
+  if(S.rTab==='scambi'){const h=tabsRS+vMScambi();swMarkSeen('swapsMgr');return h}
   const all=requests().slice().sort((a,b)=>(b.id||0)-(a.id||0));
   const F={attesa:r=>r.status==='In attesa',approvate:r=>r.status==='Approvata',respinte:r=>r.status==='Respinta',tutte:()=>true};
   const list=all.filter(F[S.rFilter]);const cnt=k=>all.filter(F[k]).length;
   const st=s=>s==='Approvata'?'st-ok':s==='Respinta'?'st-no':s==='Comunicata'?'st-com':'st-wait';
   const per=r=>r.type==='Permesso'?`${fmtIT(r.from)} · ${permLbl(r)}`:(r.from===r.to?fmtIT(r.from):`dal ${fmtIT(r.from)} al ${fmtIT(r.to)}`);
   const gg=r=>r.type==='Permesso'?'':` · ${Math.round((pd(r.to)-pd(r.from))/864e5)+1} gg`;
-  return `<div class="between"><div class="chips-scroll" style="flex:1;min-width:0">${[['attesa','In attesa'],['approvate','Approvate'],['respinte','Respinte'],['tutte','Tutte']].map(([k,l])=>`<button class="pchip" data-rf="${k}" aria-pressed="${S.rFilter===k}">${l} <span style="opacity:.65">${cnt(k)}</span></button>`).join('')}</div>
+  return `${tabsRS}<div class="between"><div class="chips-scroll" style="flex:1;min-width:0">${[['attesa','In attesa'],['approvate','Approvate'],['respinte','Respinte'],['tutte','Tutte']].map(([k,l])=>`<button class="pchip" data-rf="${k}" aria-pressed="${S.rFilter===k}">${l} <span style="opacity:.65">${cnt(k)}</span></button>`).join('')}</div>
    ${isMgr()?`<button class="btn pri" data-act="newreq" style="flex-shrink:0">${I.plus}Nuova</button>`:''}</div>
    <section class="card" style="overflow:hidden">${list.length?list.map(r=>{const e=emp(r.employeeId);return `<article class="req"><div class="top2"><span class="av" style="background:${e.color}">${initials(e.name)}</span><div class="who"><b>${esc(e.name)}</b> <span class="sub">· ${esc(r.type)}</span><div>${per(r)}${gg(r)}</div>${sentHtml(r)}</div><span class="st ${st(r.status)}">${esc(r.status)}</span></div>
      ${r.note?`<div class="note">“${esc(r.note)}”</div>`:''}
      ${r.status==='In attesa'&&canApprove()?`<div class="acts"><button class="btn no" data-rq="${esc(r.id)}|Respinta">Respingi</button><button class="btn ok" data-rq="${esc(r.id)}|Approvata">Approva</button></div>`:''}</article>`}).join(''):`<div class="empty"><b>${S.rFilter==='attesa'?'Nessuna richiesta da approvare':'Nessuna richiesta'}</b>${S.rFilter==='attesa'?'Quando qualcuno chiede ferie o permessi la trovi qui.':''}</div>`}</section>
    <div class="hint">Approvando ferie, il turno di quei giorni diventa “Ferie” (salvo riposi e malattie). I permessi non cambiano il turno: compare il pallino rosso con le ore.</div>`;
 }
+
+/* ---------- 2.0.4 SCAMBI ---------- */
+function vEScambi(){const id=S.as;const can=isStaff()&&canSwapEmp(id);
+  const inc=swIncoming(id),out=swOutgoing(id);
+  const hist=swaps().filter(x=>(x.a===id||x.b===id)&&swapSt(x)!=='In attesa').sort((p,q)=>Date.parse(q.decidedAt||q.createdAt||0)-Date.parse(p.decidedAt||p.createdAt||0)).slice(0,30);
+  const card=(x,acts)=>{const st=swapSt(x);const other=x.a===id?x.b:x.a;return `<article class="swcard"><div class="between"><b style="font-size:15px">${x.a===id?'Con '+esc(empName(other)):esc(empName(other))+' ti propone'}</b><span class="st ${swStCls(st)}">${swStLbl(st)}</span></div>${swLines(x,id)}${acts||''}<div class="sent">${CLOCK}${st==='In attesa'?'Inviata':esc(swStLbl(st))} ${swWhen(x)}</div></article>`};
+  return `${can?`<button class="btn pri" data-act="newswap" style="min-height:54px;font-size:15.5px">${SWI} Nuovo scambio</button>`:''}
+   ${!can&&!isStaff()?'<div class="hint">Vista in sola lettura: gli scambi li propone e li conferma il dipendente dal suo telefono.</div>':''}
+   ${!canSwapEmp(id)?'<div class="hint">Per questa persona gli scambi non sono attivi.</div>':''}
+   <h2 class="h2">Da confermare</h2>
+   <section class="card" style="overflow:hidden">${inc.length?inc.map(x=>card(x,`${swWarn(S.real,x)}${isStaff()?`<div class="row"><button class="btn no" style="flex:1" data-swrej="${x.id}">Rifiuto</button><button class="btn ok" style="flex:1" data-swacc="${x.id}">Accetto</button></div>`:''}`)).join(''):'<div class="empty">Nessuna proposta da confermare.</div>'}</section>
+   <h2 class="h2">Inviate da te</h2>
+   <section class="card" style="overflow:hidden">${out.length?out.map(x=>card(x,`<div class="sub">In attesa che ${esc(empName(x.b))} confermi.</div>${isStaff()?`<div class="row"><button class="btn no sm" data-swcancel="${x.id}">Annulla la proposta</button></div>`:''}`)).join(''):'<div class="empty">Nessuna proposta in attesa.</div>'}</section>
+   <h2 class="h2">Fatti</h2>
+   <section class="card" style="overflow:hidden">${hist.length?hist.map(x=>card(x)).join(''):'<div class="empty">Ancora nessuno scambio.</div>'}</section>
+   <div class="hint">Prima vi accordate a voce, poi chi chiede sceglie il suo turno, il collega e il turno di lui. Lo scambio si fa quando il collega tocca «Accetto»: i due turni si invertono subito nel planner. Non serve approvazione, il responsabile riceve solo l'avviso.</div>`}
+function vMScambi(){const list=swaps().slice().sort((p,q)=>Date.parse(q.decidedAt||q.createdAt||0)-Date.parse(p.decidedAt||p.createdAt||0)).slice(0,60);const t=swSeenAt('swapsMgr');
+  return `<section class="card" style="overflow:hidden">${list.length?list.map(x=>{const st=swapSt(x);const nu=x.status==='Fatto'&&Date.parse(x.decidedAt||0)>t;return `<article class="swcard"><div class="between"><span class="row" style="gap:6px"><span class="av" style="background:${emp(x.a).color};width:28px;height:28px;font-size:11px">${initials(empName(x.a))}</span>${SWI}<span class="av" style="background:${emp(x.b).color};width:28px;height:28px;font-size:11px">${initials(empName(x.b))}</span><b style="font-size:15px">${esc(empName(x.a))} ⇄ ${esc(empName(x.b))}</b>${nu?'<span class="swchip" style="background:var(--perm-bg);color:var(--perm-fg)">nuovo</span>':''}</span><span class="st ${swStCls(st)}">${swStLbl(st)}</span></div>${swLines(x,null)}<div class="sent">${CLOCK}${st==='Fatto'?'Confermato':st==='In attesa'?'Proposto':esc(swStLbl(st))} ${swWhen(x)}</div></article>`}).join(''):'<div class="empty"><b>Nessuno scambio</b>Quando due colleghi si scambiano un turno lo trovi qui, e ti arriva l\'avviso su Telegram.</div>'}</section>
+   <div class="hint">Gli scambi non vanno approvati: si fanno quando il collega conferma. Nel planner il turno scambiato ha il segno ⇄.</div>`}
 
 /* ASSENZE */
 function absRows(){const [y,m]=S.aMonth.split('-').map(Number);const n=new Date(y,m,0).getDate();const days=Array.from({length:n},(_,i)=>new Date(y,m-1,i+1));
@@ -709,7 +819,10 @@ function vETurni(){
       return `<div class="mate"><span class="av" style="background:${e.color}">${initials(e.name)}</span><span style="min-width:0;display:flex;flex-direction:column;gap:5px"><span class="between"><span class="t">${esc(e.name)}</span><span class="num" style="font-weight:700;font-size:13.5px">${esc(es)}</span></span><span class="track" style="height:8px">${sp?`<span class="bar" style="left:${pos(sp[0])}%;width:${pos(sp[1])-pos(sp[0])}%;background:var(--line-2);opacity:.7"></span>`:''}<span class="bar" style="left:${pos(ep[0])}%;width:${pos(ep[1])-pos(ep[0])}%;background:var(--${kind(es)==='park'?'park':'work'})"></span></span>${ov?`<span class="o">${ov}</span>`:''}</span><span></span></div>`}).join('')}</div>`};
   const moor=work.filter(e=>roleOn(k,e.id)==='ormeggio'),cash=work.filter(e=>roleOn(k,e.id)==='cassa');
   const notes=notesList().filter(n=>n.date===k);
-  return `${stripE}${hero}
+  const inc=swIncoming(id);const swx=swapMarkTxt(k,id);
+  const swBox=inc.length?`<section class="swbox" role="status">${inc.map(x=>`<div style="display:flex;flex-direction:column;gap:8px"><div class="t">${SWI}${esc(empName(x.a))} ti propone uno scambio</div>${swLines(x,id)}${swWarn(S.real,x)}${isStaff()?`<div class="row"><button class="btn no" style="flex:1" data-swrej="${x.id}">Rifiuto</button><button class="btn ok" style="flex:1" data-swacc="${x.id}">Accetto</button></div>`:''}</div>`).join('<hr style="border:0;border-top:1px solid var(--perm);opacity:.4;margin:4px 0">')}</section>`:'';
+  const swBtn=sp&&isStaff()&&canSwapEmp(id)&&isFut(k,s)?`<button class="btn" data-act="newswap" data-swk="${k}" style="min-height:48px">${SWI} Chiedi scambio di questo turno</button>`:'';
+  return `${swBox}${stripE}${hero}${swx?`<div class="row"><span class="swchip" style="font-size:12.5px;padding:4px 10px">⇄ Turno ${esc(swx)}</span></div>`:''}${swBtn}
    ${notes.length?`<section class="card pad" style="background:var(--perm-bg);box-shadow:none"><div class="lbl" style="color:var(--perm-fg)">Comunicazione del giorno</div>${notes.map(n=>`<div style="white-space:pre-line">${esc(n.text)}</div>`).join('')}</section>`:''}
    <section class="card" style="overflow:hidden"><div class="secttl" style="padding-bottom:0"><b style="font-size:18px">${sp?'Chi lavora con te':'Chi è in servizio'}</b></div>${sp?'<div class="hint" style="padding:2px 14px 0">In grigio il tuo turno, in colore il loro</div>':''}${grpE('Ormeggio',moor)}${grpE('Cassa e parcheggio',cash)}${!work.length?'<div class="empty">Nessun collega in servizio.</div>':''}
    <button class="dl-row" data-act="toggleoff" style="border-top:1px solid var(--paper-2)"><span><b>Non in servizio</b> <span class="sub">${off.length}</span></span><span class="sub">${S.eShowOff?'Nascondi':'Mostra'}</span></button>
@@ -737,13 +850,23 @@ function replPrev(id){return pDates().filter(d=>{const v=String(shiftOf(dk(addD(
 function vSheet(){const sh=S.sheet;if(!sh)return '';
   if(sh.k==='cell'){const e=emp(sh.id),d=pd(sh.date);const cur=norm(shiftOf(sh.date,e.id));const opts=optsFor(e.id);const p=permOf(e.id,sh.date);
     if(!sh.role)sh.role=roleOn(sh.date,e.id);
-    return wrap(esc(e.name),`${fmtLong(d)} · ${e.roles.join(' + ')}${p?' · permesso '+permLbl(p):''}${(()=>{const w=pendOf(e.id,sh.date);return w?' · ⏳ '+pendLbl(w):''})()}`,`
+    return wrap(esc(e.name),`${fmtLong(d)} · ${e.roles.join(' + ')}${p?' · permesso '+permLbl(p):''}${(()=>{const w=pendOf(e.id,sh.date);return w?' · ⏳ '+pendLbl(w):''})()}${(()=>{const x=swapMarkTxt(sh.date,e.id);return x?' · ⇄ '+esc(x):''})()}`,`
      ${mixed(e)?`<div><span class="lbl">Ruolo in questo giorno</span><div class="seg">${e.roles.map(r=>`<button type="button" data-cellrole="${r}" aria-pressed="${sh.role===r}">${r==='cassa'?'Cassa / parcheggio':'Ormeggio'}</button>`).join('')}</div></div>`:''}
      <div><span class="lbl">Orari</span><div class="opts">${opts.map(o=>`<button class="opt k-${kind(o)}" data-setshift="${o}" aria-pressed="${cur===o}">${o}</button>`).join('')}</div></div>
      <div><span class="lbl">Assenze</span><div class="opts">${Object.entries(ABS).map(([v,l])=>`<button class="opt k-${kind(v)}" data-setshift="${v}" aria-pressed="${cur.toLowerCase()===v}">${l}</button>`).join('')}<button class="opt k-none" data-setshift="none" aria-pressed="${kind(cur)==='none'}">Nessun turno</button></div></div>
      <div><span class="lbl">Orario libero</span><div class="two"><input class="inp" type="time" id="free-a" value="${span(cur)?cur.split('-')[0].padStart(5,'0'):''}" aria-label="Inizio"><input class="inp" type="time" id="free-b" value="${span(cur)?cur.split('-')[1].padStart(5,'0'):''}" aria-label="Fine"></div><button class="btn" style="margin-top:8px;width:100%" data-act="freeshift">Usa questo orario</button></div>
      ${sh.err?`<div class="err">${esc(sh.err)}</div>`:''}
      <div class="hint">Si salva subito appena scegli.</div>`);}
+  if(sh.k==='swap'){const a=S.as;const mine=futShifts(a);const sel=mine.find(x=>x.k===sh.ka);
+    const mates=sel?swapMates(a,sh.ka):[];const role=sel?roleOn(sh.ka,a):null;const theirs=sel&&sh.b?futShifts(sh.b,role):[];const ok=sel&&sh.b&&theirs.some(x=>x.k===sh.kb);
+    const sw=ok?{a,b:sh.b,ka:sh.ka,kb:sh.kb,sa:sel.s,sb:theirs.find(x=>x.k===sh.kb).s}:null;
+    return wrap('Chiedi uno scambio','Prima accordatevi a voce, poi conferma qui',`
+     <div><span class="lbl">1 · Il tuo turno da cedere</span>${mine.length?`<div class="swopts">${mine.map(x=>`<button type="button" data-swka="${x.k}" aria-pressed="${sh.ka===x.k}">${fmtS(x.k)}<small>${esc(label(x.s))}</small></button>`).join('')}</div>`:'<div class="hint">Non hai turni nei prossimi giorni.</div>'}</div>
+     ${sel?`<div><span class="lbl">2 · Con chi (${role==='cassa'?'cassa e parcheggio':'ormeggio'})</span>${mates.length?`<div class="swopts">${mates.map(e=>`<button type="button" data-swb="${e.id}" aria-pressed="${sh.b===e.id}"><span class="row" style="gap:6px"><span class="cdot" style="background:${e.color}"></span>${esc(e.name)}</span></button>`).join('')}</div>`:'<div class="hint">Nessun collega disponibile per questa mansione.</div>'}</div>`:''}
+     ${sel&&sh.b?`<div><span class="lbl">3 · Il turno di ${esc(empName(sh.b))} che prendi tu</span>${theirs.length?`<div class="swopts">${theirs.map(x=>`<button type="button" data-swkb="${x.k}" aria-pressed="${sh.kb===x.k}">${fmtS(x.k)}<small>${esc(label(x.s))}</small></button>`).join('')}</div>`:`<div class="hint">${esc(empName(sh.b))} non ha turni di questa mansione nei prossimi ${SWAP_DAYS} giorni.</div>`}</div>`:''}
+     ${sw?`<div class="card pad" style="display:flex;flex-direction:column;gap:8px;box-shadow:0 0 0 2px var(--navy)">${swLines(sw,a)}${swWarn(S.real,sw)}<div class="sub">Lo scambio si fa solo quando ${esc(empName(sh.b))} tocca «Accetto». Il responsabile riceve l'avviso.</div></div>`:''}
+     ${sh.err?`<div class="err">${esc(sh.err)}</div>`:''}
+     <div class="foot"><button type="button" class="btn" data-act="close">Annulla</button><button type="button" class="btn pri" data-act="sendswap" ${sw&&!sh.busy?'':'disabled'}>${sh.busy?'Invio…':'Invia la proposta'}</button></div>`)}
   if(sh.k==='aspick')return wrap('Vedi come un dipendente','La sua schermata, con i dati veri',`<div class="menu-list">${['ormeggio','cassa'].map(r=>`<div class="lbl" style="margin:6px 2px 0">${r==='ormeggio'?'Ormeggio':'Cassa e parcheggio'}</div>`+EMP.filter(e=>e.roles[0]===r).map(e=>`<button data-as="${e.id}" ${S.as===e.id?'style="box-shadow:0 0 0 2px var(--navy)"':''}><span class="av" style="background:${e.color}">${initials(e.name)}</span><span>${esc(e.name)}<small>${e.roles.join(' + ')}</small></span></button>`).join('')).join('')}${S.as?`<button data-act="exitas">${I.exit}<span>Torna alla vista ${isSeg()?'generale':'manager'}</span></button>`:''}</div>`);
   if(sh.k==='menu')return wrap(esc(S.user.name),{manager:'Manager',segreteria:'Segreteria',staff:'Dipendente'}[S.user.role],`<div class="menu-list">
      <button data-act="reload">${I.refresh}<span>Ricarica i dati<small>Ultimo salvataggio: ${S.updatedAt?new Date(S.updatedAt).toLocaleString('it-IT'):'—'}</small></span></button>
@@ -797,7 +920,8 @@ function render(){
   let body;
   if(!S.ready)body='<div class="card empty" style="margin-top:20px"><b>Carico i turni…</b>Lettura dal database in corso.</div>';
   else if(S.err&&!Object.keys(S.real.shifts).length)body=`<div class="card empty" style="margin-top:20px"><b>Dati non disponibili</b>${esc(S.err)}<div style="margin-top:12px"><button class="btn pri" data-act="reload">Riprova</button></div></div>`;
-  else body={oggi:vOggi,planner:vPlanner,richieste:vRichieste,assenze:vAssenze,note:vNote,eturni:vETurni,emese:vEMese,erich:vERich}[S.page]();
+  else body={oggi:vOggi,planner:vPlanner,richieste:vRichieste,assenze:vAssenze,note:vNote,eturni:vETurni,emese:vEMese,erich:vERich,escambi:vEScambi}[S.page]();
+  if(S.page==='escambi'&&S.ready&&isStaff())swMarkSeen('swapsMe');
   root.innerHTML=`<div class="app">${vTop()}<div class="layout">${vTabs()}<main class="main">${body}</main></div></div>${vSheet()}${S.toast?`<div class="toast" role="status">${esc(S.toast)}</div>`:''}`;
   document.querySelectorAll('body > .toast').forEach(t=>t.remove());
   window.scrollTo(0,sy);
@@ -867,6 +991,15 @@ document.addEventListener('click',e=>{
   if(ds.pmode){S.pMode=ds.pmode;return render()}
   if(ds.pday){S.pDay=ds.pday;return render()}
   if(ds.pemp){S.pEmp=ds.pemp;return render()}
+  if(ds.rtab){S.rTab=ds.rtab;return render()}
+  if(a==='newswap'){if(!isStaff()||!canSwapEmp(S.as))return;S.sheet={k:'swap',ka:ds.swk||null,b:null,kb:null};return render()}
+  if(ds.swka){S.sheet.ka=ds.swka;const m=swapMates(S.as,ds.swka);if(!m.some(e=>e.id===S.sheet.b))S.sheet.b=null;S.sheet.kb=null;S.sheet.err='';return render()}
+  if(ds.swb){S.sheet.b=ds.swb;S.sheet.kb=null;S.sheet.err='';return render()}
+  if(ds.swkb){S.sheet.kb=ds.swkb;S.sheet.err='';return render()}
+  if(a==='sendswap')return sendSwap();
+  if(ds.swacc){if(!isStaff())return;return swapDecide(ds.swacc,'Fatto')}
+  if(ds.swrej){if(!isStaff())return;return swapDecide(ds.swrej,'Rifiutato')}
+  if(ds.swcancel){if(!isStaff())return;return swapDecide(ds.swcancel,'Annullato')}
   if(ds.rf){S.rFilter=ds.rf;return render()}
   if(ds.rq){if(!canApprove())return;const i=ds.rq.lastIndexOf('|');return decide(ds.rq.slice(0,i),ds.rq.slice(i+1))}
   if(ds.amove){const [y,m]=S.aMonth.split('-').map(Number);S.aMonth=monthKey(new Date(y,m-1+ +ds.amove,1));return render()}
@@ -907,6 +1040,17 @@ document.addEventListener('click',e=>{
   if(a==='logout'){lsDel('mpa_session');location.reload();return}
   if(a==='theme'){const r=document.documentElement;const dark=r.dataset.theme==='dark';r.dataset.theme=dark?'light':'dark';lsSet('turni-theme-v2',r.dataset.theme);S.sheet=null;return render()}
 });
+/* 2.0.4: nel planner "Per giorno" scorrendo a sinistra/destra si passa al giorno dopo/prima (oltre il bordo cambia settimana o mese) */
+let swX=null,swY=null;
+document.addEventListener('touchstart',e=>{swX=null;if(S.page!=='planner'||S.pMode!=='giorno'||S.sheet||e.touches.length!==1)return;
+  const t=e.target;if(!t.closest||t.closest('.chips-scroll,.toolbar,.seg,.tabs,.top')||!t.closest('.main'))return;swX=e.touches[0].clientX;swY=e.touches[0].clientY},{passive:true});
+document.addEventListener('touchend',e=>{if(swX==null)return;const p=e.changedTouches[0];const dx=p.clientX-swX,dy=p.clientY-swY;swX=null;
+  if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;planDayStep(dx<0?1:-1)},{passive:true});
+function planDayStep(n){const ds=pDates().map(dk);let i=ds.indexOf(S.pDay)+n;
+  if(i<0||i>=ds.length){S.pAnchor=S.pView==='week'?addD(S.pAnchor,7*n):new Date(S.pAnchor.getFullYear(),S.pAnchor.getMonth()+n,1);const nd=pDates().map(dk);S.pDay=n>0?nd[0]:nd[nd.length-1]}
+  else S.pDay=ds[i];
+  S.swipeDir=n>0?'l':'r';render();S.swipeDir=null;
+  const ps=document.getElementById('pday-scroll');const a=ps&&ps.querySelector('[aria-pressed="true"]');if(a)ps.scrollLeft=a.offsetLeft-ps.offsetWidth/2+a.offsetWidth/2}
 document.addEventListener('change',e=>{const id=e.target&&e.target.id;if(S.sheet&&S.sheet.k==='newreq'&&['rq-from','rq-to','rq-emp'].includes(id)){readReqForm();render()}});
 document.addEventListener('submit',e=>{e.preventDefault();submit(e.target.id)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.sheet)closeSheet()});
@@ -939,6 +1083,29 @@ function submit(id){
     commit(['notes'],d=>{if(!d.notes||typeof d.notes!=='object')d.notes={};let a=d.notes[dd];a=a?(Array.isArray(a)?a:[a]):[];a.push(n);d.notes[dd]=a},'Nota pubblicata').catch(()=>{});return}
 }
 
+/* ---------- 2.0.4 azioni scambi ---------- */
+function sendSwap(){const sh=S.sheet;if(!sh||sh.busy)return;const a=S.as;
+  const sw={id:Date.now(),a,b:sh.b,ka:sh.ka,kb:sh.kb,sa:shiftOf(sh.ka,a),sb:shiftOf(sh.kb,sh.b),status:'In attesa',createdAt:new Date().toISOString(),by:S.user.username};
+  if(!sw.b||!sw.ka||!sw.kb||!isWork(sw.sa)||!isWork(sw.sb)){sh.err='Scegli il tuo turno, il collega e il suo turno.';return render()}
+  let msg='';sh.busy=true;sh.err='';render();
+  commit(['swaps'],d=>{const L=arr(d,'swaps');if(L.some(x=>String(x.id)===String(sw.id)))return;
+    if(dShift(d,sw.ka,a)!==sw.sa||dShift(d,sw.kb,sw.b)!==sw.sb){msg='I turni sono appena cambiati: ricontrolla e riprova.';return 'Proposta non inviata'}
+    if(L.some(x=>x.status==='In attesa'&&x.a===a&&x.ka===sw.ka&&x.sa===sw.sa)){msg='Hai già una proposta in attesa per questo turno: annullala prima di farne un\'altra.';return 'Proposta non inviata'}
+    L.unshift(sw)},'Proposta inviata a '+empName(sw.b))
+   .then(ok=>{if(ok){S.sheet=null;S.page='escambi';window.scrollTo(0,0);render()}else{sh.busy=false;sh.err=msg;render()}})
+   .catch(()=>{sh.busy=false;sh.err='Non inviata: controlla la connessione e riprova.';render()})}
+function swapDecide(sid,st){const me=S.as;let out='';let done=null;
+  commit(st==='Fatto'?['swaps','shifts']:['swaps'],d=>{const L=arr(d,'swaps');const x=L.find(y=>String(y.id)===String(sid));if(!x)return 'Scambio non trovato';
+    if(x.status!=='In attesa')return 'Questa proposta era già stata gestita ('+swStLbl(x.status)+')';
+    if(st==='Annullato'){if(x.a!==me)return 'Puoi annullare solo le tue proposte';x.status='Annullato';x.decidedAt=new Date().toISOString();out='Proposta annullata';return}
+    if(x.b!==me)return 'Questa proposta non è per te';
+    if(st==='Rifiutato'){x.status='Rifiutato';x.decidedAt=new Date().toISOString();out='Scambio rifiutato';return}
+    const t=dk(today());const fut=(k,s)=>k>t||(k===t&&(span(norm(s))||[0])[0]>nowMin());
+    if(dShift(d,x.ka,x.a)!==x.sa||dShift(d,x.kb,x.b)!==x.sb||!fut(x.ka,x.sa)||!fut(x.kb,x.sb)){x.status='Non valido';x.decidedAt=new Date().toISOString();out='I turni sono cambiati nel frattempo: lo scambio non si può più fare';return}
+    x.changes=swapPlan(d,x).map(c=>({k:c.k,id:c.id,from:c.from,to:c.to}));swapApply(d,x);
+    x.status='Fatto';x.decidedAt=new Date().toISOString();x.by2=S.user.username;out='Scambio fatto: turni aggiornati';done=JSON.parse(JSON.stringify(x))},null)
+   .then(ok=>{if(out)toast(out);if(ok&&done)notifySwap(done);render()}).catch(()=>{})}
+
 /* ---------- aggiornamento automatico dell'app ---------- */
 function tryReload(v){const last=lsGet('mpa_reload_for')||'';const [lv,lt]=last.split('|');
   if(lv===v&&Date.now()-(+lt||0)<10*60*1000)return;/* già provato da poco: evita ricariche a vuoto */
@@ -956,7 +1123,7 @@ if('serviceWorker' in navigator){
 function start(u){const x=USERS[u];S.user=Object.assign({username:u},x);S.loginErr='';
   if(x.role==='staff'){S.as=x.employeeId;S.page='eturni'}else{S.as=null;S.page='oggi'}
   if(!lsGet(seenKey())){/* primo accesso su questo telefono: nessun pallino */S._firstSeen=true}
-  render();load().then(()=>{if(S._firstSeen){markSeen(['shifts','requests','sick','notes']);S._firstSeen=false;render()}});startLive();checkVersion()}
+  render();load().then(()=>{if(S._firstSeen){markSeen(['shifts','requests','sick','notes']);swMarkSeen('swapsMgr');swMarkSeen('swapsMe');S._firstSeen=false;render()}});startLive();checkVersion()}
 
 const th=lsGet('turni-theme-v2');if(th)document.documentElement.dataset.theme=th;
 const saved=lsGet('mpa_session');
